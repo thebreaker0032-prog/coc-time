@@ -1,0 +1,378 @@
+
+function findBestShot(
+    startX, startY,
+    wallLeft, wallRight, wallTop, wallBottom,
+    targetX, targetY, targetWidth, targetHeight,
+    ballRadius,
+    angleStep = 0.05,
+    maxDistance = 30000
+) {
+    const L = wallLeft + ballRadius;
+    const R = wallRight - ballRadius;
+    const T = wallTop + ballRadius;
+    const B = wallBottom - ballRadius;
+    const EPS = 1e-8;
+
+    let bestHits = -1;
+    let bestAngle = NaN;
+    let bestX = NaN;
+    let bestY = NaN;
+    let bestDistance = Infinity;
+
+    const validAngles = [];
+
+    for (let angle = 0; angle < 360; angle += angleStep) {
+
+        const rad = angle * Math.PI / 180;
+
+        let x = startX;
+        let y = startY;
+
+        let vx = Math.cos(rad);
+        let vy = -Math.sin(rad);
+
+        let hits = 0;
+        let distance = 0;
+
+        let firstX = NaN;
+        let firstY = NaN;
+
+        // Kiểm tra bi có nằm trong sân không
+        const inside =
+            x >= L && x <= R &&
+            y >= T && y <= B;
+
+        // Nếu ở ngoài, tìm giao điểm tia với sân
+        if (!inside) {
+
+            let tEnter = -Infinity;
+            let tExit = Infinity;
+
+            // Giao với hai cạnh dọc
+            if (Math.abs(vx) < EPS) {
+                if (x < L || x > R) continue;
+            } else {
+                let t1 = (L - x) / vx;
+                let t2 = (R - x) / vx;
+
+                if (t1 > t2) {
+                    const temp = t1;
+                    t1 = t2;
+                    t2 = temp;
+                }
+
+                tEnter = Math.max(tEnter, t1);
+                tExit = Math.min(tExit, t2);
+            }
+
+            // Giao với hai cạnh ngang
+            if (Math.abs(vy) < EPS) {
+                if (y < T || y > B) continue;
+            } else {
+                let t1 = (T - y) / vy;
+                let t2 = (B - y) / vy;
+
+                if (t1 > t2) {
+                    const temp = t1;
+                    t1 = t2;
+                    t2 = temp;
+                }
+
+                tEnter = Math.max(tEnter, t1);
+                tExit = Math.min(tExit, t2);
+            }
+
+            // Không giao sân hoặc đi ngược hướng
+            if (tExit < Math.max(0, tEnter)) continue;
+            if (tEnter < -EPS) continue;
+
+            // Điểm vào sân
+            x += vx * tEnter;
+            y += vy * tEnter;
+
+            distance += tEnter;
+
+            firstX = x;
+            firstY = y;
+        }
+
+        validAngles.push(angle);
+
+        // Mô phỏng quỹ đạo
+        for (let i = 0; i < 10000; i++) {
+
+            let minTime = Infinity;
+            let nx = 0;
+            let ny = 0;
+            let event = 0;
+
+            const remaining = maxDistance - distance;
+
+            if (remaining <= 0) break;
+
+            // =================================
+            // TƯỜNG TRÁI
+            // =================================
+            if (vx < -EPS) {
+                const t = (L - x) / vx;
+
+                if (t > EPS && t < minTime) {
+                    minTime = t;
+                    nx = 1;
+                    ny = 0;
+                    event = 1;
+                }
+            }
+
+            // =================================
+            // TƯỜNG PHẢI
+            // =================================
+            if (vx > EPS) {
+                const t = (R - x) / vx;
+
+                if (t > EPS && t < minTime) {
+                    minTime = t;
+                    nx = -1;
+                    ny = 0;
+                    event = 1;
+                }
+            }
+
+            // =================================
+            // TƯỜNG TRÊN
+            // =================================
+            if (vy < -EPS) {
+                const t = (T - y) / vy;
+
+                if (t > EPS && t < minTime) {
+                    minTime = t;
+                    nx = 0;
+                    ny = 1;
+                    event = 1;
+                }
+            }
+
+            // =================================
+            // TƯỜNG DƯỚI: KẾT THÚC LƯỢT
+            // =================================
+            if (vy > EPS) {
+                const t = (B - y) / vy;
+
+                if (t > EPS && t < minTime) {
+                    minTime = t;
+                    event = 2;
+                }
+            }
+
+            // =================================
+            // MỤC TIÊU HÌNH CHỮ NHẬT
+            // =================================
+            const a = targetX;
+            const b = targetX + targetWidth;
+            const c = targetY;
+            const d = targetY + targetHeight;
+            const r = ballRadius;
+
+            // Cạnh trái
+            if (vx > EPS) {
+                const t = (a - r - x) / vx;
+                const yy = y + vy * t;
+
+                if (
+                    t > EPS &&
+                    t < minTime &&
+                    yy >= c + EPS &&
+                    yy <= d - EPS
+                ) {
+                    minTime = t;
+                    nx = -1;
+                    ny = 0;
+                    event = 3;
+                }
+            }
+
+            // Cạnh phải
+            if (vx < -EPS) {
+                const t = (b + r - x) / vx;
+                const yy = y + vy * t;
+
+                if (
+                    t > EPS &&
+                    t < minTime &&
+                    yy >= c + EPS &&
+                    yy <= d - EPS
+                ) {
+                    minTime = t;
+                    nx = 1;
+                    ny = 0;
+                    event = 3;
+                }
+            }
+
+            // Cạnh trên
+            if (vy > EPS) {
+                const t = (c - r - y) / vy;
+                const xx = x + vx * t;
+
+                if (
+                    t > EPS &&
+                    t < minTime &&
+                    xx >= a + EPS &&
+                    xx <= b - EPS
+                ) {
+                    minTime = t;
+                    nx = 0;
+                    ny = -1;
+                    event = 3;
+                }
+            }
+
+            // Cạnh dưới
+            if (vy < -EPS) {
+                const t = (d + r - y) / vy;
+                const xx = x + vx * t;
+
+                if (
+                    t > EPS &&
+                    t < minTime &&
+                    xx >= a + EPS &&
+                    xx <= b - EPS
+                ) {
+                    minTime = t;
+                    nx = 0;
+                    ny = 1;
+                    event = 3;
+                }
+            }
+
+            // =================================
+            // BỐN GÓC BO CỦA MỤC TIÊU
+            // =================================
+            const cornerX = [a, b, a, b];
+            const cornerY = [c, c, d, d];
+
+            const signX = [-1, 1, -1, 1];
+            const signY = [-1, -1, 1, 1];
+
+            const A = vx * vx + vy * vy;
+
+            for (let j = 0; j < 4; j++) {
+
+                const dx = x - cornerX[j];
+                const dy = y - cornerY[j];
+
+                const Q = 2 * (dx * vx + dy * vy);
+                const C = dx * dx + dy * dy - r * r;
+
+                const delta = Q * Q - 4 * A * C;
+
+                if (delta < 0) continue;
+
+                const t = (-Q - Math.sqrt(delta)) / (2 * A);
+
+                if (t <= EPS || t >= minTime) continue;
+
+                const hx = dx + vx * t;
+                const hy = dy + vy * t;
+
+                // Kiểm tra đúng góc phần tư
+                if (signX[j] * hx < -EPS) continue;
+                if (signY[j] * hy < -EPS) continue;
+
+                // Phải đang tiến vào góc
+                if (hx * vx + hy * vy >= 0) continue;
+
+                const len = Math.hypot(hx, hy);
+
+                if (len < EPS) continue;
+
+                minTime = t;
+                nx = hx / len;
+                ny = hy / len;
+                event = 3;
+            }
+
+            // Không tìm thấy va chạm
+            if (event === 0 || minTime > remaining) break;
+
+            // Di chuyển đến đúng vị trí va chạm
+            x += vx * minTime;
+            y += vy * minTime;
+
+            distance += minTime;
+
+            // =================================
+            // KẾT THÚC LƯỢT
+            // =================================
+            if (event === 2) {
+
+                if (Number.isNaN(firstX)) {
+                    firstX = x;
+                    firstY = y;
+                }
+
+                if (
+                    hits > bestHits ||
+                    (
+                        hits === bestHits &&
+                        distance < bestDistance
+                    )
+                ) {
+                    bestHits = hits;
+                    bestAngle = angle;
+                    bestX = firstX;
+                    bestY = firstY;
+                    bestDistance = distance;
+                }
+
+                break;
+            }
+
+            // Ghi nhận tường đầu tiên
+            if (event === 1 && Number.isNaN(firstX)) {
+                firstX = x;
+                firstY = y;
+            }
+
+            // =================================
+            // PHẢN XẠ
+            // =================================
+            const dot = vx * nx + vy * ny;
+
+            vx -= 2 * dot * nx;
+            vy -= 2 * dot * ny;
+
+            // Đẩy nhẹ khỏi bề mặt
+            x += nx * 0.0001;
+            y += ny * 0.0001;
+
+            // Chạm mục tiêu
+            if (event === 3) hits++;
+        }
+    }
+
+    // Kết quả dạng mảng, không sử dụng object
+    return [
+        bestAngle,
+        bestX,
+        bestY,
+        bestHits,
+        bestDistance,
+        validAngles
+    ];
+}
+const result = findBestShot(
+    350, 1150,
+    60, 660, 0, 1070,
+    230, 275, 260, 320,
+    30,
+    0.05,
+    30000
+);
+
+console.log("Góc tối ưu:", result[0]);
+console.log("Điểm X:", result[1]);
+console.log("Điểm Y:", result[2]);
+console.log("Số lần chạm:", result[3]);
+console.log("Quãng đường:", result[4]);
+console.log("Các góc hợp lệ:", result[5]);
